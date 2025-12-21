@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import React, { useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   StatusBar,
@@ -10,18 +12,50 @@ import {
   TextInput,
   TouchableOpacity,
   View
-} from 'react-native'; // Se quitó SafeAreaView de aquí
-
-// Se agrega la importación correcta aquí:
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { auth } from '../../src/config/firebaseConfig';
 
 const LoginScreen = () => {
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  const router = useRouter(); // INICIALIZAR ROUTER
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const router = useRouter();
 
   const handleLogin = () => {
-    console.log('Iniciando sesión con:', email);
+    if (email === '' || password === '') {
+      Alert.alert('Error', 'Debe completar todos los campos.');
+      return;
+    }
+
+    signInWithEmailAndPassword(auth, email, password)
+      .then((userCredential) => {
+        const user = userCredential.user;
+        console.log('Ingreso exitoso:', user.email);
+        router.replace('/(tabs)'); 
+      })
+      .catch((error) => {
+    let errorMessage = 'Error al intentar ingresar.';
+
+    switch (error.code) {
+      case 'auth/invalid-credential':
+      case 'auth/user-not-found':
+      case 'auth/wrong-password':
+        errorMessage = 'Correo o contraseña incorrectos.';
+        break;
+      case 'auth/invalid-email':
+        errorMessage = 'El correo ingresado no es válido.';
+        break;
+      case 'auth/too-many-requests':
+        errorMessage = 'Demasiados intentos fallidos. Intenta más tarde.';
+        break;
+      case 'auth/user-disabled':
+        errorMessage = 'Esta cuenta ha sido deshabilitada.';
+        break;
+    }
+
+    Alert.alert('Acceso denegado', errorMessage);
+});
   };
 
   return (
@@ -40,21 +74,34 @@ const LoginScreen = () => {
           
           <TextInput
             style={styles.input}
-            placeholder="Correo electrónico o usuario"
+            placeholder="Correo electrónico"
             placeholderTextColor="#6e767d"
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
+            keyboardType="email-address"
           />
 
-          <TextInput
-            style={styles.input}
-            placeholder="Contraseña"
-            placeholderTextColor="#6e767d"
-            secureTextEntry
-            value={password}
-            onChangeText={setPassword}
-          />
+          <View style={styles.passwordContainer}>
+            <TextInput
+              style={[styles.input, { flex: 1, marginBottom: 0 }]}
+              placeholder="Contraseña"
+              placeholderTextColor="#6e767d"
+              secureTextEntry={!showPassword}
+              value={password}
+              onChangeText={setPassword}
+            />
+            <TouchableOpacity 
+              style={styles.eyeIcon} 
+              onPress={() => setShowPassword(!showPassword)}
+            >
+              <Ionicons 
+                name={showPassword ? "eye-outline" : "eye-off-outline"} 
+                size={24} 
+                color="#6e767d" 
+              />
+            </TouchableOpacity>
+          </View>
 
           <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
             <Text style={styles.loginButtonText}>Siguiente</Text>
@@ -67,7 +114,6 @@ const LoginScreen = () => {
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>¿No tienes una cuenta? </Text>
-          {/* NAVEGACIÓN AL PRESIONAR */}
           <TouchableOpacity onPress={() => router.push('/auth/signup')}>
             <Text style={[styles.linkText, { fontWeight: 'bold' }]}>Regístrate</Text>
           </TouchableOpacity>
@@ -110,6 +156,16 @@ const styles = StyleSheet.create({
     fontSize: 18,
     paddingVertical: 15,
     marginBottom: 20,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+    marginBottom: 20,
+  },
+  eyeIcon: {
+    padding: 10,
   },
   loginButton: {
     backgroundColor: '#fff',

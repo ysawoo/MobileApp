@@ -1,24 +1,65 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
 import React, { useState } from 'react';
 import {
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native'; // Se quitó SafeAreaView de aquí
-
-// Importación correcta para evitar el WARN
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { auth } from '../../src/config/firebaseConfig';
 
 const SignUpScreen = () => {
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
-  const [birthdate, setBirthdate] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false); // Estado para el ojo
+  const router = useRouter();
+
+  const handleSignup = () => {
+    if (email === '' || password === '' || name === '') {
+      Alert.alert('Error', 'Debe completar todos los campos.');
+      return;
+    }
+
+    createUserWithEmailAndPassword(auth, email, password)
+      .then((userCredential) => {
+        Alert.alert('Éxito', 'Cuenta creada correctamente.', [
+          { text: 'OK', onPress: () => router.replace('/(tabs)') }
+        ]);
+      })
+      .catch((error) => {
+    let errorMessage = 'No se pudo realizar el registro.';
+    
+    switch (error.code) {
+      case 'auth/email-already-in-use':
+        errorMessage = 'Este correo ya está registrado.';
+        break;
+      case 'auth/invalid-email':
+        errorMessage = 'El formato del correo electrónico no es válido.';
+        break;
+      case 'auth/weak-password':
+        errorMessage = 'La contraseña es muy corta (mínimo 6 caracteres).';
+        break;
+      case 'auth/password-does-not-meet-requirements':
+        errorMessage = 'La contraseña debe tener al menos una letra mayúscula.';
+        break;
+      case 'auth/network-request-failed':
+        errorMessage = 'Error de conexión. Revisa tu internet.';
+        break;
+    }
+    
+    Alert.alert('Registro fallido', errorMessage);
+});
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -53,23 +94,36 @@ const SignUpScreen = () => {
               autoCapitalize="none"
             />
 
-            <TextInput
-              style={styles.input}
-              placeholder="Fecha de nacimiento"
-              placeholderTextColor="#6e767d"
-              value={birthdate}
-              onChangeText={setBirthdate}
-            />
+            <View style={styles.passwordContainer}>
+              <TextInput
+                style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                placeholder="Contraseña"
+                placeholderTextColor="#6e767d"
+                secureTextEntry={!showPassword}
+                value={password}
+                onChangeText={setPassword}
+              />
+              <TouchableOpacity 
+                style={styles.eyeIcon} 
+                onPress={() => setShowPassword(!showPassword)}
+              >
+                <Ionicons 
+                  name={showPassword ? "eye-outline" : "eye-off-outline"} 
+                  size={24} 
+                  color="#6e767d" 
+                />
+              </TouchableOpacity>
+            </View>
             
             <Text style={styles.infoText}>
-              Esta información no será pública. Confirma tu propia edad, incluso si esta cuenta es para una empresa, una mascota u otra cosa.
+              Al registrarte, aceptas los términos de servicio y la política de privacidad.
             </Text>
           </View>
         </ScrollView>
 
         <View style={styles.footer}>
-          <TouchableOpacity style={styles.nextButton}>
-            <Text style={styles.nextButtonText}>Siguiente</Text>
+          <TouchableOpacity style={styles.nextButton} onPress={handleSignup}>
+            <Text style={styles.nextButtonText}>Registrarse</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -111,6 +165,16 @@ const styles = StyleSheet.create({
     fontSize: 18,
     paddingVertical: 15,
     marginBottom: 25,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#333',
+    marginBottom: 25,
+  },
+  eyeIcon: {
+    padding: 10,
   },
   infoText: {
     color: '#6e767d',

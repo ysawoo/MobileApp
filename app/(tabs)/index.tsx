@@ -1,98 +1,135 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { collection, deleteDoc, doc, onSnapshot, orderBy, query } from 'firebase/firestore';
+import React, { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert // <--- Agregamos Alert para la confirmación
+  ,
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  FlatList,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { db } from '../../src/config/firebaseConfig';
+
+const HomeScreen = () => {
+  const [posts, setPosts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const router = useRouter();
+
+  useEffect(() => {
+    const q = query(collection(db, 'posts'), orderBy('createdAt', 'desc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const postsData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setPosts(postsData);
+      setLoading(false);
+    }, (error) => {
+      console.log("ERROR:", error.message);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Función de borrado con confirmación
+  const confirmDelete = (postId: string) => {
+    Alert.alert(
+      "Eliminar post",
+      "¿Estás seguro de que quieres borrar esto?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { 
+          text: "Eliminar", 
+          style: "destructive", 
+          onPress: async () => {
+            try {
+              await deleteDoc(doc(db, 'posts', postId));
+            } catch (error) {
+              console.log("Error al borrar:", error);
+            }
+          } 
+        }
+      ]
+    );
+  };
+
+  const renderItem = ({ item }: { item: any }) => (
+    <View style={styles.postContainer}>
+      <View style={styles.avatar} />
+      <View style={styles.postContent}>
+        <View style={styles.postHeader}>
+          <Text style={styles.userName}>Usuario</Text>
+          <Text style={styles.userHandle}>@{item.userID || 'anonimo'}</Text>
+        </View>
+        <Text style={styles.contentText}>{item.content}</Text>
+        <View style={styles.postActions}>
+          <Ionicons name="chatbubble-outline" size={18} color="#6e767d" />
+          <Ionicons name="refresh-outline" size={18} color="#6e767d" />
+          <Ionicons name="heart-outline" size={18} color="#6e767d" />
+          {/* NUEVO BOTÓN DE EDITAR */}
+          <TouchableOpacity onPress={() => router.push(`/edit-post/${item.id}` as any)}>
+    <Ionicons name="pencil-outline" size={18} color="#6e767d" />
+  </TouchableOpacity>
+          {/* Cambiamos los tres puntos por una X roja para que sea obvio */}
+          <TouchableOpacity onPress={() => confirmDelete(item.id)}>
+            <Ionicons name="close-circle-outline" size={20} color="#f4212e" />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
   );
-}
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+      <View style={styles.topBar}>
+        <Text style={styles.topBarTitle}>Inicio</Text>
+      </View>
+      
+      {loading ? (
+        <ActivityIndicator size="large" color="#1d9bf0" style={{ marginTop: 20 }} />
+      ) : (
+        <FlatList
+          data={posts}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+        />
+      )}
+
+      <TouchableOpacity 
+        style={styles.fab} 
+        onPress={() => router.push('/create-post' as any)}
+      >
+        <Ionicons name="add" size={30} color="#fff" />
+      </TouchableOpacity>
+    </SafeAreaView>
+  );
+};
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+  container: { flex: 1, backgroundColor: '#000' },
+  topBar: { height: 50, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 0.5, borderBottomColor: '#333' },
+  topBarTitle: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+  postContainer: { flexDirection: 'row', padding: 15 },
+  avatar: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#333', marginRight: 12 },
+  postContent: { flex: 1 },
+  postHeader: { flexDirection: 'row', marginBottom: 4 },
+  userName: { color: '#fff', fontWeight: 'bold', fontSize: 16, marginRight: 5 },
+  userHandle: { color: '#6e767d', fontSize: 15 },
+  contentText: { color: '#fff', fontSize: 15, lineHeight: 20 },
+  postActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12, paddingRight: 40 },
+  separator: { height: 0.5, backgroundColor: '#333' },
+  fab: { position: 'absolute', right: 20, bottom: 20, backgroundColor: '#1d9bf0', width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', elevation: 5 },
 });
+
+export default HomeScreen;
